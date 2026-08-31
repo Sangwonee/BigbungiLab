@@ -8,6 +8,7 @@ import {
   GraduationCap,
   HardDrive,
   Layers3,
+  Trophy,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +20,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { getStudyStats } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
 
 const modes = [
   {
@@ -42,6 +46,8 @@ const modes = [
 ];
 
 export default function Home() {
+  const stats = getStudyStats();
+
   return (
     <main className="min-h-screen bg-[radial-gradient(circle_at_top_left,oklch(0.94_0.04_265),transparent_34%),linear-gradient(to_bottom,oklch(0.985_0.006_266),oklch(0.965_0.012_266))]">
       <header className="border-b border-white/75 bg-white/88 backdrop-blur-xl">
@@ -113,7 +119,7 @@ export default function Home() {
           })}
         </section>
 
-        <section className="mt-6 grid gap-3 sm:grid-cols-3" aria-label="현재 준비 상태">
+        <section className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="학습 현황">
           <div className="flex items-center gap-3 rounded-2xl border border-white/80 bg-white/65 px-4 py-4 shadow-sm backdrop-blur">
             <Layers3 className="size-5 text-primary" aria-hidden="true" />
             <div>
@@ -125,14 +131,21 @@ export default function Home() {
             <Database className="size-5 text-primary" aria-hidden="true" />
             <div>
               <p className="text-lg font-extrabold text-slate-950">SQLite</p>
-              <p className="text-xs text-muted-foreground">자동 저장 준비</p>
+              <p className="text-xs text-muted-foreground">진행·점수 자동 저장</p>
             </div>
           </div>
           <div className="flex items-center gap-3 rounded-2xl border border-white/80 bg-white/65 px-4 py-4 shadow-sm backdrop-blur">
             <CheckCircle2 className="size-5 text-emerald-600" aria-hidden="true" />
             <div>
-              <p className="text-lg font-extrabold text-slate-950">개인 전용</p>
-              <p className="text-xs text-muted-foreground">계정 없이 localhost</p>
+              <p className="text-lg font-extrabold text-slate-950">{stats.submittedAttempts}회</p>
+              <p className="text-xs text-muted-foreground">완료한 학습 세션</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 rounded-2xl border border-white/80 bg-white/65 px-4 py-4 shadow-sm backdrop-blur">
+            <Trophy className="size-5 text-amber-600" aria-hidden="true" />
+            <div>
+              <p className="text-lg font-extrabold text-slate-950">{stats.accuracyRate}%</p>
+              <p className="text-xs text-muted-foreground">누적 정답률</p>
             </div>
           </div>
         </section>

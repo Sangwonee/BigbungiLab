@@ -20,6 +20,9 @@
 # production
 /build
 
+# local SQLite study history
+/data/
+
 # misc
 .DS_Store
 *.pem

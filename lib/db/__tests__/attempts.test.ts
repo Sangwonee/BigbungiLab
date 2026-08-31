@@ -1,0 +1,228 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import {
+  AttemptConflictError,
+  createOrResumeAttempt,
+  finalizeAttempt,
+  getAttempt,
+  getStudyStats,
+  saveAttemptProgress,
+} from "../attempts";
+import { createDatabase, type DatabaseHandle } from "../client";
+
+const migrationsFolder = resolve(process.cwd(), "drizzle");
+
+describe("local study database", () => {
+  let temporaryDirectory: string;
+  let databasePath: string;
+  let handle: DatabaseHandle;
+
+  beforeEach(() => {
+    temporaryDirectory = mkdtempSync(join(tmpdir(), "bigdata-study-db-"));
+    databasePath = join(temporaryDirectory, "nested", "exam.sqlite");
+    handle = createDatabase({ databasePath, migrationsFolder });
+  });
+
+  afterEach(() => {
+    handle.close();
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  });
+
+  it("creates and migrates an empty database with the required pragmas", () => {
+    expect(handle.sqlite.pragma("journal_mode", { simple: true })).toBe("wal");
+    expect(handle.sqlite.pragma("foreign_keys", { simple: true })).toBe(1);
+    expect(handle.sqlite.pragma("busy_timeout", { simple: true })).toBe(5000);
+    expect(handle.sqlite.pragma("synchronous", { simple: true })).toBe(1);
+
+    const tableNames = handle.sqlite
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+      )
+      .all()
+      .map((row) => (row as { name: string }).name);
+
+    expect(tableNames).toContain("attempts");
+    expect(tableNames).toContain("attempt_answers");
+    expect(tableNames).toContain("__drizzle_migrations");
+  });
+
+  it("reapplies migrations safely and preserves an in-progress attempt", () => {
+    const created = createOrResumeAttempt(
+      {
+        mode: "practice",
+        questionIds: ["q-1", "q-2"],
+      },
+      handle.db,
+    );
+    saveAttemptProgress(
+      created.attempt.id,
+      {
+        currentQuestionIndex: 1,
+        elapsedSeconds: 42,
+        answers: [
+          {
+            questionId: "q-1",
+            selectedChoice: 2,
+            correctChoice: 2,
+            isCorrect: true,
+            explanation: "정답 해설",
+          },
+        ],
+      },
+      handle.db,
+    );
+
+    handle.close();
+    handle = createDatabase({ databasePath, migrationsFolder });
+
+    const restored = getAttempt(created.attempt.id, handle.db);
+    expect(restored.currentQuestionIndex).toBe(1);
+    expect(restored.elapsedSeconds).toBe(42);
+    expect(restored.answers).toEqual([
+      expect.objectContaining({
+        questionId: "q-1",
+        selectedChoice: 2,
+        correctChoice: 2,
+        isCorrect: true,
+      }),
+    ]);
+  });
+
+  it("resumes only an attempt with the same mode and ordered question set", () => {
+    const first = createOrResumeAttempt(
+      { mode: "mock", questionIds: ["q-1", "q-2"] },
+      handle.db,
+    );
+    const resumed = createOrResumeAttempt(
+      { mode: "mock", questionIds: ["q-1", "q-2"] },
+      handle.db,
+    );
+    const differentOrder = createOrResumeAttempt(
+      { mode: "mock", questionIds: ["q-2", "q-1"] },
+      handle.db,
+    );
+
+    expect(first.resumed).toBe(false);
+    expect(resumed.resumed).toBe(true);
+    expect(resumed.attempt.id).toBe(first.attempt.id);
+    expect(differentOrder.resumed).toBe(false);
+  });
+
+  it("keeps mock answers ungraded until an atomic final submission", () => {
+    const { attempt } = createOrResumeAttempt(
+      { mode: "mock", questionIds: ["q-1", "q-2"] },
+      handle.db,
+    );
+    const saved = saveAttemptProgress(
+      attempt.id,
+      {
+        currentQuestionIndex: 1,
+        answers: [
+          { questionId: "q-1", selectedChoice: 1 },
+          { questionId: "q-2", selectedChoice: 3 },
+        ],
+      },
+      handle.db,
+    );
+
+    expect(saved.status).toBe("in_progress");
+    expect(saved.answers).toEqual([
+      expect.objectContaining({
+        questionId: "q-1",
+        correctChoice: null,
+        isCorrect: null,
+        explanation: null,
+      }),
+      expect.objectContaining({
+        questionId: "q-2",
+        correctChoice: null,
+        isCorrect: null,
+        explanation: null,
+      }),
+    ]);
+
+    const submitted = finalizeAttempt(
+      attempt.id,
+      {
+        elapsedSeconds: 180,
+        results: [
+          {
+            questionId: "q-1",
+            selectedChoice: 1,
+            correctChoice: 1,
+            isCorrect: true,
+            explanation: "첫 번째 해설",
+          },
+          {
+            questionId: "q-2",
+            selectedChoice: 3,
+            correctChoice: 4,
+            isCorrect: false,
+            explanation: "두 번째 해설",
+          },
+        ],
+      },
+      handle.db,
+    );
+
+    expect(submitted.status).toBe("submitted");
+    expect(submitted.score).toBe(1);
+    expect(submitted.elapsedSeconds).toBe(180);
+    expect(submitted.answers[1]).toEqual(
+      expect.objectContaining({
+        correctChoice: 4,
+        isCorrect: false,
+        explanation: "두 번째 해설",
+      }),
+    );
+    expect(() =>
+      saveAttemptProgress(attempt.id, { elapsedSeconds: 181 }, handle.db),
+    ).toThrow(AttemptConflictError);
+  });
+
+  it("aggregates scores and weak questions from graded answers", () => {
+    const { attempt } = createOrResumeAttempt(
+      { mode: "mock", questionIds: ["q-1", "q-2"] },
+      handle.db,
+    );
+    finalizeAttempt(
+      attempt.id,
+      {
+        results: [
+          {
+            questionId: "q-1",
+            selectedChoice: 1,
+            correctChoice: 1,
+            isCorrect: true,
+            explanation: "해설",
+          },
+          {
+            questionId: "q-2",
+            selectedChoice: 1,
+            correctChoice: 2,
+            isCorrect: false,
+            explanation: "해설",
+          },
+        ],
+      },
+      handle.db,
+    );
+
+    const stats = getStudyStats(handle.db);
+    expect(stats.submittedAttempts).toBe(1);
+    expect(stats.mockAttempts).toBe(1);
+    expect(stats.gradedAnswers).toBe(2);
+    expect(stats.correctAnswers).toBe(1);
+    expect(stats.accuracyRate).toBe(50);
+    expect(stats.bestMock).toEqual(
+      expect.objectContaining({ score: 1, totalQuestions: 2, percentage: 50 }),
+    );
+    expect(stats.weakQuestions[0]).toEqual(
+      expect.objectContaining({ questionId: "q-2", accuracyRate: 0 }),
+    );
+  });
+});
