@@ -38,6 +38,7 @@ import { Progress } from "@/components/ui/progress";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
 import type {
+  GradeResponse,
   PublicQuestion,
   QuestionResult,
 } from "@/lib/question-types";
@@ -45,6 +46,8 @@ import type {
 type ExamSessionProps = {
   mode: "practice" | "mock";
   questions: PublicQuestion[];
+  title: string;
+  backHref: string;
 };
 
 type AnswerMap = Record<string, number>;
@@ -131,7 +134,18 @@ function resultMapFromAttempt(attempt: StoredAttempt): ResultMap {
   );
 }
 
-export function ExamSession({ mode, questions }: ExamSessionProps) {
+function resultMapFromGrading(grading: GradeResponse): ResultMap {
+  return Object.fromEntries(
+    grading.results.map((result) => [result.questionId, result]),
+  );
+}
+
+export function ExamSession({
+  mode,
+  questions,
+  title,
+  backHref,
+}: ExamSessionProps) {
   const questionIds = useMemo(
     () => questions.map((question) => question.id),
     [questions],
@@ -278,7 +292,10 @@ export function ExamSession({ mode, questions }: ExamSessionProps) {
     if (mode === "practice") setCheckingId(currentQuestion.id);
 
     try {
-      const payload = await requestJson<{ attempt: StoredAttempt }>(
+      const payload = await requestJson<{
+        attempt: StoredAttempt;
+        grading?: GradeResponse;
+      }>(
         `/api/attempts/${attemptId}`,
         {
           method: "PATCH",
@@ -289,7 +306,11 @@ export function ExamSession({ mode, questions }: ExamSessionProps) {
           }),
         },
       );
-      setResults(resultMapFromAttempt(payload.attempt));
+      setResults((previous) => ({
+        ...previous,
+        ...resultMapFromAttempt(payload.attempt),
+        ...(payload.grading ? resultMapFromGrading(payload.grading) : {}),
+      }));
       setSaveStatus("saved");
     } catch (error) {
       if (mode === "practice") {
@@ -337,7 +358,10 @@ export function ExamSession({ mode, questions }: ExamSessionProps) {
     setErrorMessage(null);
 
     try {
-      const payload = await requestJson<{ attempt: StoredAttempt }>(
+      const payload = await requestJson<{
+        attempt: StoredAttempt;
+        grading: GradeResponse;
+      }>(
         `/api/attempts/${attemptId}/submit`,
         {
           method: "POST",
@@ -350,7 +374,7 @@ export function ExamSession({ mode, questions }: ExamSessionProps) {
           }),
         },
       );
-      setResults(resultMapFromAttempt(payload.attempt));
+      setResults(resultMapFromGrading(payload.grading));
       setSubmitted(true);
       setCurrentIndex(0);
       setSaveStatus("saved");
@@ -413,7 +437,7 @@ export function ExamSession({ mode, questions }: ExamSessionProps) {
   }
 
   const isPractice = mode === "practice";
-  const pageTitle = isPractice ? "한 문제씩 학습" : "실전 모의고사";
+  const pageTitle = isPractice ? title : `${title} 실전 모의고사`;
   const pageSubtitle = isPractice
     ? "답을 고르면 바로 정답과 해설을 확인합니다."
     : "모든 문제를 푼 뒤 제출하면 한 번에 채점합니다.";
@@ -429,8 +453,8 @@ export function ExamSession({ mode, questions }: ExamSessionProps) {
       <header className="sticky top-0 z-30 border-b border-white/80 bg-white/90 backdrop-blur-xl">
         <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <Button asChild variant="ghost" size="icon" aria-label="홈으로 돌아가기">
-              <Link href="/">
+            <Button asChild variant="ghost" size="icon" aria-label="이전 화면으로 돌아가기">
+              <Link href={backHref}>
                 <ChevronLeft aria-hidden="true" />
               </Link>
             </Button>
@@ -520,7 +544,9 @@ export function ExamSession({ mode, questions }: ExamSessionProps) {
                     {currentQuestion.subjectName}
                   </Badge>
                   <span className="text-xs font-semibold text-muted-foreground">
-                    제{currentQuestion.round}회 · {currentQuestion.ordinal}번
+                    {currentQuestion.round
+                      ? `제${currentQuestion.round}회 · ${currentQuestion.ordinal}번`
+                      : `${currentQuestion.subject}과목 · ${currentQuestion.ordinal}번`}
                   </span>
                 </div>
                 <span className="text-sm font-extrabold text-slate-500">
@@ -533,28 +559,25 @@ export function ExamSession({ mode, questions }: ExamSessionProps) {
                 {currentQuestion.stem}
               </h1>
 
-              {currentQuestion.context && (
-                <p className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-600">
-                  {currentQuestion.context}
-                </p>
-              )}
-
-              {currentQuestion.asset && (
-                <div className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white p-3">
+              {currentQuestion.assets.map((asset) => (
+                <div
+                  key={asset.src}
+                  className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white p-3"
+                >
                   <Image
-                    src={currentQuestion.asset.src}
-                    alt={currentQuestion.asset.alt}
-                    width={currentQuestion.asset.width}
-                    height={currentQuestion.asset.height}
-                    className="h-auto w-full"
-                    priority
+                    src={asset.src}
+                    alt={asset.alt}
+                    width={asset.width}
+                    height={asset.height}
+                    className="h-auto w-full object-contain"
+                    priority={currentIndex === 0}
                   />
                 </div>
-              )}
+              ))}
 
               <RadioGroup
                 className="mt-6 gap-3"
-                value={answers[currentQuestion.id]?.toString()}
+                value={answers[currentQuestion.id]?.toString() ?? ""}
                 onValueChange={(value) => void selectChoice(value)}
                 disabled={
                   Boolean(currentResult) ||
@@ -642,6 +665,17 @@ export function ExamSession({ mode, questions }: ExamSessionProps) {
                     <p className="mt-2 text-sm leading-7 text-slate-700 sm:text-base">
                       {currentResult.explanation}
                     </p>
+                    {currentResult.solutionAsset && (
+                      <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white p-2">
+                        <Image
+                          src={currentResult.solutionAsset.src}
+                          alt={currentResult.solutionAsset.alt}
+                          width={currentResult.solutionAsset.width}
+                          height={currentResult.solutionAsset.height}
+                          className="h-auto w-full object-contain"
+                        />
+                      </div>
+                    )}
                   </div>
                 </section>
               )}

@@ -94,7 +94,7 @@ export async function POST(request: Request, context: SubmitRouteContext) {
       elapsedSeconds: input.elapsedSeconds,
     });
 
-    return noStoreJson({ attempt });
+    return noStoreJson({ attempt, grading });
   } catch (error) {
     return errorResponse(error);
   }

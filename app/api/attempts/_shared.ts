@@ -31,7 +31,7 @@ export function uniqueQuestionIds<T extends { questionId: string }>(
 
 export const answersSchema = z
   .array(answerInputSchema)
-  .max(200)
+  .max(400)
   .superRefine(uniqueQuestionIds);
 
 export function errorResponse(error: unknown) {

@@ -47,6 +47,7 @@ export async function PATCH(request: Request, context: AttemptRouteContext) {
     const input = updateAttemptSchema.parse(await request.json());
     const current = getAttempt(id);
     let answers = input.answers;
+    let grading: ReturnType<typeof gradeAnswers> | undefined;
 
     if (current.mode === "practice" && answers && answers.length > 0) {
       const unknownIds = answers
@@ -59,7 +60,7 @@ export async function PATCH(request: Request, context: AttemptRouteContext) {
         );
       }
 
-      const grading = gradeAnswers(answers);
+      grading = gradeAnswers(answers);
       const returnedIds = new Set(
         grading.results.map((result) => result.questionId),
       );
@@ -82,7 +83,7 @@ export async function PATCH(request: Request, context: AttemptRouteContext) {
       answers,
     });
 
-    return noStoreJson({ attempt });
+    return noStoreJson({ attempt, grading });
   } catch (error) {
     return errorResponse(error);
   }

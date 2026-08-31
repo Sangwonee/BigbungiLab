@@ -21,6 +21,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { getStudyStats } from "@/lib/db";
+import { getQuestionBankSummary } from "@/lib/questions";
 
 export const dynamic = "force-dynamic";
 
@@ -40,13 +41,14 @@ const modes = [
     eyebrow: "실전 모드",
     title: "끝까지 풀고 한 번에 채점",
     description: "시험 중에는 정답을 숨기고, 제출한 뒤 점수와 오답을 확인합니다.",
-    detail: "타이머 · 답안지 · 결과 분석",
+    detail: "제12회 80문항 · 일괄 채점",
     tone: "bg-indigo-50 text-indigo-700",
   },
 ];
 
 export default function Home() {
   const stats = getStudyStats();
+  const questionBank = getQuestionBankSummary();
 
   return (
     <main className="min-h-screen bg-[radial-gradient(circle_at_top_left,oklch(0.94_0.04_265),transparent_34%),linear-gradient(to_bottom,oklch(0.985_0.006_266),oklch(0.965_0.012_266))]">
@@ -70,7 +72,7 @@ export default function Home() {
       <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
         <section className="max-w-3xl">
           <Badge variant="outline" className="mb-4 border-primary/20 bg-white/70 text-primary">
-            제12회 기출로 시작하는 첫 버전
+            기출·과목별 문제은행 전체 수록
           </Badge>
           <h1 className="text-3xl leading-tight font-extrabold tracking-[-0.035em] text-slate-950 sm:text-5xl">
             오늘은 어떤 방식으로
@@ -123,8 +125,10 @@ export default function Home() {
           <div className="flex items-center gap-3 rounded-2xl border border-white/80 bg-white/65 px-4 py-4 shadow-sm backdrop-blur">
             <Layers3 className="size-5 text-primary" aria-hidden="true" />
             <div>
-              <p className="text-lg font-extrabold text-slate-950">10문항</p>
-              <p className="text-xs text-muted-foreground">검증된 MVP 데이터</p>
+              <p className="text-lg font-extrabold text-slate-950">
+                {questionBank.questions.toLocaleString("ko-KR")}문항
+              </p>
+              <p className="text-xs text-muted-foreground">전체 문제은행</p>
             </div>
           </div>
           <div className="flex items-center gap-3 rounded-2xl border border-white/80 bg-white/65 px-4 py-4 shadow-sm backdrop-blur">

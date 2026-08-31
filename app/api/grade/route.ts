@@ -14,7 +14,7 @@ const requestSchema = z.object({
       }),
     )
     .min(1)
-    .max(100),
+    .max(400),
 });
 
 export async function POST(request: Request) {

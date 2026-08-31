@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "questions:verify": "node scripts/verify-question-bank.mjs",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {

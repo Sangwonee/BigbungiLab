@@ -5,16 +5,29 @@ export type QuestionAsset = {
   height: number;
 };
 
+export type QuestionCollection = {
+  id: string;
+  kind: "past" | "course";
+  title: string;
+  description: string;
+  questionCount: number;
+  round: number | null;
+  subject: number | null;
+  mockEligible: boolean;
+};
+
 export type PublicQuestion = {
   id: string;
-  round: number;
+  collectionId: string;
+  collectionTitle: string;
+  kind: "past" | "course";
+  round: number | null;
   subject: number;
   subjectName: string;
   ordinal: number;
   stem: string;
-  context?: string;
   choices: string[];
-  asset?: QuestionAsset;
+  assets: QuestionAsset[];
 };
 
 export type AnswerResponse = {
@@ -26,6 +39,7 @@ export type QuestionResult = AnswerResponse & {
   correctChoice: number;
   isCorrect: boolean;
   explanation: string;
+  solutionAsset?: QuestionAsset;
 };
 
 export type GradeResponse = {

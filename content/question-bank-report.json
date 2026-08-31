@@ -1,0 +1,213 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-08-31T19:58:22+09:00",
+  "inputs": {
+    "past": "tmp/extracted/past-exams.json",
+    "course": "tmp/extracted/course-bank.json"
+  },
+  "counts": {
+    "questions": 1691,
+    "past": 923,
+    "course": 768,
+    "collections": 15
+  },
+  "collectionCounts": {
+    "past-round-02": 84,
+    "past-round-03": 86,
+    "past-round-04": 83,
+    "past-round-05": 80,
+    "past-round-06": 87,
+    "past-round-07": 87,
+    "past-round-08": 83,
+    "past-round-09": 91,
+    "past-round-10": 82,
+    "past-round-11": 80,
+    "past-round-12": 80,
+    "course-subject-1": 190,
+    "course-subject-2": 225,
+    "course-subject-3": 259,
+    "course-subject-4": 94
+  },
+  "validation": {
+    "status": "passed",
+    "uniqueIds": true,
+    "allStemsPresent": true,
+    "allQuestionsHaveFourChoices": true,
+    "allAnswersInRange1To4": true,
+    "allAnswersLinkedToExactSolutionCards": true,
+    "allProblemPagesMapped": true,
+    "allSolutionAssetsPresent": true
+  },
+  "quality": {
+    "questionAssetCount": 189,
+    "questionsWithAssets": 189,
+    "visualChoiceQuestions": [
+      "round-10-q-037",
+      "course-s2-q-205",
+      "course-s2-q-206",
+      "course-s2-q-211",
+      "course-s2-q-225",
+      "course-s3-q-190",
+      "course-s3-q-192",
+      "course-s4-q-001",
+      "course-s4-q-002",
+      "course-s4-q-005"
+    ],
+    "sourceCardOnlyExplanations": [
+      "round-02-q-083",
+      "round-02-q-084",
+      "round-03-q-032",
+      "round-03-q-037",
+      "round-03-q-038",
+      "round-03-q-039",
+      "round-03-q-057",
+      "round-04-q-039",
+      "round-04-q-040",
+      "round-04-q-052",
+      "round-05-q-023",
+      "round-05-q-044",
+      "round-05-q-048",
+      "round-05-q-055",
+      "round-05-q-067",
+      "round-05-q-077",
+      "round-07-q-059",
+      "round-07-q-060",
+      "round-08-q-008",
+      "round-08-q-011",
+      "round-08-q-031",
+      "round-08-q-036",
+      "round-08-q-053",
+      "round-08-q-056",
+      "round-08-q-061",
+      "round-08-q-077",
+      "round-09-q-016",
+      "round-09-q-028",
+      "round-09-q-029",
+      "round-09-q-031",
+      "round-09-q-044",
+      "round-09-q-073",
+      "round-09-q-075",
+      "round-09-q-076",
+      "round-10-q-023",
+      "round-10-q-037",
+      "round-10-q-038",
+      "round-10-q-069",
+      "round-12-q-021",
+      "course-s1-q-091",
+      "course-s1-q-140",
+      "course-s1-q-187",
+      "course-s2-q-015",
+      "course-s2-q-063",
+      "course-s2-q-131",
+      "course-s2-q-205",
+      "course-s2-q-206",
+      "course-s2-q-207",
+      "course-s2-q-211",
+      "course-s2-q-225",
+      "course-s3-q-066",
+      "course-s3-q-111",
+      "course-s3-q-160",
+      "course-s3-q-161",
+      "course-s3-q-190",
+      "course-s3-q-191",
+      "course-s3-q-192",
+      "course-s3-q-195",
+      "course-s3-q-204",
+      "course-s3-q-226",
+      "course-s3-q-237",
+      "course-s4-q-001",
+      "course-s4-q-002",
+      "course-s4-q-005"
+    ],
+    "duplicateNormalizedStemGroupCount": 21,
+    "duplicateNormalizedStemGroups": [
+      [
+        "round-02-q-004",
+        "round-03-q-007"
+      ],
+      [
+        "round-02-q-011",
+        "round-03-q-013"
+      ],
+      [
+        "round-02-q-037",
+        "round-02-q-040"
+      ],
+      [
+        "round-02-q-058",
+        "round-03-q-048"
+      ],
+      [
+        "round-02-q-062",
+        "round-03-q-045"
+      ],
+      [
+        "round-02-q-068",
+        "round-04-q-062"
+      ],
+      [
+        "round-02-q-069",
+        "round-04-q-063"
+      ],
+      [
+        "round-02-q-081",
+        "round-09-q-085"
+      ],
+      [
+        "round-02-q-082",
+        "round-03-q-072"
+      ],
+      [
+        "round-03-q-001",
+        "round-04-q-001"
+      ],
+      [
+        "round-03-q-017",
+        "round-04-q-016",
+        "round-09-q-015"
+      ],
+      [
+        "round-03-q-026",
+        "round-05-q-057"
+      ],
+      [
+        "round-03-q-032",
+        "round-04-q-029",
+        "round-09-q-029",
+        "round-10-q-023"
+      ],
+      [
+        "round-04-q-050",
+        "round-12-q-043"
+      ],
+      [
+        "round-04-q-052",
+        "round-09-q-044"
+      ],
+      [
+        "round-05-q-009",
+        "round-08-q-019"
+      ],
+      [
+        "round-07-q-002",
+        "round-08-q-003"
+      ],
+      [
+        "round-07-q-070",
+        "round-08-q-064"
+      ],
+      [
+        "round-08-q-077",
+        "round-09-q-075"
+      ],
+      [
+        "round-09-q-023",
+        "round-09-q-060"
+      ],
+      [
+        "round-09-q-032",
+        "round-10-q-033"
+      ]
+    ]
+  }
+}

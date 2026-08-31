@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 const questionIdsSchema = z
   .array(z.string().trim().min(1).max(120))
   .min(1)
-  .max(200)
+  .max(400)
   .superRefine((questionIds, context) => {
     const seen = new Set<string>();
     questionIds.forEach((questionId, index) => {
