@@ -8,6 +8,7 @@ import {
   LibraryBig,
 } from "lucide-react";
 
+import { AccountNav } from "@/components/account-nav";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +18,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { requirePageUser } from "@/lib/auth/session";
 import {
   getQuestionBankSummary,
   getQuestionCollections,
@@ -26,7 +28,8 @@ export const metadata: Metadata = {
   title: "전체 문제은행 | 빅분기 학습실",
 };
 
-export default function PracticePage() {
+export default async function PracticePage() {
+  const user = await requirePageUser();
   const summary = getQuestionBankSummary();
   const pastCollections = getQuestionCollections("past");
   const courseCollections = getQuestionCollections("course");
@@ -34,20 +37,23 @@ export default function PracticePage() {
   return (
     <main className="min-h-screen bg-[radial-gradient(circle_at_top_left,oklch(0.94_0.04_265),transparent_32%),linear-gradient(to_bottom,oklch(0.985_0.006_266),oklch(0.965_0.012_266))]">
       <header className="border-b border-white/75 bg-white/88 backdrop-blur-xl">
-        <div className="mx-auto flex min-h-16 max-w-6xl items-center gap-3 px-4 py-3 sm:px-6 lg:px-8">
-          <Button asChild variant="ghost" size="icon" aria-label="홈으로 돌아가기">
-            <Link href="/">
-              <ChevronLeft aria-hidden="true" />
-            </Link>
-          </Button>
-          <div>
-            <p className="font-extrabold tracking-[-0.01em] text-slate-950">
-              전체 문제은행
-            </p>
-            <p className="text-xs text-muted-foreground">
-              회차 또는 과목을 골라 한 문제씩 학습
-            </p>
+        <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <Button asChild variant="ghost" size="icon" aria-label="홈으로 돌아가기">
+              <Link href="/">
+                <ChevronLeft aria-hidden="true" />
+              </Link>
+            </Button>
+            <div className="min-w-0">
+              <p className="truncate font-extrabold tracking-[-0.01em] text-slate-950">
+                전체 문제은행
+              </p>
+              <p className="hidden text-xs text-muted-foreground sm:block">
+                회차 또는 과목을 골라 한 문제씩 학습
+              </p>
+            </div>
           </div>
+          <AccountNav username={user.username} />
         </div>
       </header>
 

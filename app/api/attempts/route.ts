@@ -6,6 +6,7 @@ import {
   createOrResumeAttempt,
   listAttempts,
 } from "@/lib/db";
+import { requireApiUser } from "@/lib/auth/session";
 import { getQuestionIds } from "@/lib/questions";
 
 export const runtime = "nodejs";
@@ -53,6 +54,7 @@ function assertKnownQuestions(questionIds: string[]) {
 
 export async function GET(request: Request) {
   try {
+    const user = await requireApiUser();
     const { searchParams } = new URL(request.url);
     const filters = listAttemptsSchema.parse({
       mode: searchParams.get("mode") ?? undefined,
@@ -60,7 +62,7 @@ export async function GET(request: Request) {
       limit: searchParams.get("limit") ?? undefined,
     });
 
-    return noStoreJson({ attempts: listAttempts(filters) });
+    return noStoreJson({ attempts: listAttempts(user.id, filters) });
   } catch (error) {
     return errorResponse(error);
   }
@@ -68,9 +70,10 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const user = await requireApiUser();
     const input = createAttemptSchema.parse(await request.json());
     assertKnownQuestions(input.questionIds);
-    const result = createOrResumeAttempt(input);
+    const result = createOrResumeAttempt(user.id, input);
 
     return noStoreJson(result, { status: result.resumed ? 200 : 201 });
   } catch (error) {

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { ExamSession } from "@/components/exam-session";
+import { requirePageUser } from "@/lib/auth/session";
 import {
   getPublicQuestions,
   getQuestionCollection,
@@ -36,6 +37,7 @@ export async function generateMetadata({
 export default async function PracticeCollectionPage({
   params,
 }: PracticeCollectionPageProps) {
+  await requirePageUser();
   const { collectionId } = await params;
   const collection = getQuestionCollection(collectionId);
 

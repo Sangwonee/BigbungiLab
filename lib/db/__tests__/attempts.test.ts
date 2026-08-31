@@ -12,9 +12,11 @@ import {
   finalizeAttempt,
   getAttempt,
   getStudyStats,
+  listAttempts,
   saveAttemptProgress,
 } from "../attempts";
 import { createDatabase, type DatabaseHandle } from "../client";
+import { createUser } from "../users";
 
 const migrationsFolder = resolve(process.cwd(), "drizzle");
 
@@ -22,11 +24,16 @@ describe("local study database", () => {
   let temporaryDirectory: string;
   let databasePath: string;
   let handle: DatabaseHandle;
+  let userId: string;
 
   beforeEach(() => {
     temporaryDirectory = mkdtempSync(join(tmpdir(), "bigdata-study-db-"));
     databasePath = join(temporaryDirectory, "nested", "exam.sqlite");
     handle = createDatabase({ databasePath, migrationsFolder });
+    userId = createUser(
+      { username: "학습자", passwordHash: "test-password-hash" },
+      handle.db,
+    ).id;
   });
 
   afterEach(() => {
@@ -49,11 +56,14 @@ describe("local study database", () => {
 
     expect(tableNames).toContain("attempts");
     expect(tableNames).toContain("attempt_answers");
+    expect(tableNames).toContain("users");
+    expect(tableNames).toContain("sessions");
     expect(tableNames).toContain("__drizzle_migrations");
   });
 
   it("reapplies migrations safely and preserves an in-progress attempt", () => {
     const created = createOrResumeAttempt(
+      userId,
       {
         mode: "practice",
         questionIds: ["q-1", "q-2"],
@@ -61,6 +71,7 @@ describe("local study database", () => {
       handle.db,
     );
     saveAttemptProgress(
+      userId,
       created.attempt.id,
       {
         currentQuestionIndex: 1,
@@ -81,7 +92,7 @@ describe("local study database", () => {
     handle.close();
     handle = createDatabase({ databasePath, migrationsFolder });
 
-    const restored = getAttempt(created.attempt.id, handle.db);
+    const restored = getAttempt(userId, created.attempt.id, handle.db);
     expect(restored.currentQuestionIndex).toBe(1);
     expect(restored.elapsedSeconds).toBe(42);
     expect(restored.answers).toEqual([
@@ -96,14 +107,17 @@ describe("local study database", () => {
 
   it("resumes only an attempt with the same mode and ordered question set", () => {
     const first = createOrResumeAttempt(
+      userId,
       { mode: "mock", questionIds: ["q-1", "q-2"] },
       handle.db,
     );
     const resumed = createOrResumeAttempt(
+      userId,
       { mode: "mock", questionIds: ["q-1", "q-2"] },
       handle.db,
     );
     const differentOrder = createOrResumeAttempt(
+      userId,
       { mode: "mock", questionIds: ["q-2", "q-1"] },
       handle.db,
     );
@@ -116,10 +130,12 @@ describe("local study database", () => {
 
   it("starts over by discarding matching in-progress attempts when resume is disabled", () => {
     const first = createOrResumeAttempt(
+      userId,
       { mode: "mock", questionIds: ["q-1", "q-2"] },
       handle.db,
     );
     saveAttemptProgress(
+      userId,
       first.attempt.id,
       {
         currentQuestionIndex: 1,
@@ -128,11 +144,13 @@ describe("local study database", () => {
       handle.db,
     );
     const differentSet = createOrResumeAttempt(
+      userId,
       { mode: "mock", questionIds: ["q-2", "q-1"] },
       handle.db,
     );
 
     const restarted = createOrResumeAttempt(
+      userId,
       {
         mode: "mock",
         questionIds: ["q-1", "q-2"],
@@ -150,20 +168,22 @@ describe("local study database", () => {
         answers: [],
       }),
     );
-    expect(() => getAttempt(first.attempt.id, handle.db)).toThrow(
+    expect(() => getAttempt(userId, first.attempt.id, handle.db)).toThrow(
       AttemptNotFoundError,
     );
-    expect(getAttempt(differentSet.attempt.id, handle.db).id).toBe(
+    expect(getAttempt(userId, differentSet.attempt.id, handle.db).id).toBe(
       differentSet.attempt.id,
     );
   });
 
   it("keeps matching submitted attempts when starting over", () => {
     const completed = createOrResumeAttempt(
+      userId,
       { mode: "mock", questionIds: ["q-1"] },
       handle.db,
     );
     finalizeAttempt(
+      userId,
       completed.attempt.id,
       {
         results: [
@@ -180,6 +200,7 @@ describe("local study database", () => {
     );
 
     const restarted = createOrResumeAttempt(
+      userId,
       {
         mode: "mock",
         questionIds: ["q-1"],
@@ -189,17 +210,19 @@ describe("local study database", () => {
     );
 
     expect(restarted.attempt.id).not.toBe(completed.attempt.id);
-    expect(getAttempt(completed.attempt.id, handle.db).status).toBe(
+    expect(getAttempt(userId, completed.attempt.id, handle.db).status).toBe(
       "submitted",
     );
   });
 
   it("keeps mock answers ungraded until an atomic final submission", () => {
     const { attempt } = createOrResumeAttempt(
+      userId,
       { mode: "mock", questionIds: ["q-1", "q-2"] },
       handle.db,
     );
     const saved = saveAttemptProgress(
+      userId,
       attempt.id,
       {
         currentQuestionIndex: 1,
@@ -228,6 +251,7 @@ describe("local study database", () => {
     ]);
 
     const submitted = finalizeAttempt(
+      userId,
       attempt.id,
       {
         elapsedSeconds: 180,
@@ -262,16 +286,23 @@ describe("local study database", () => {
       }),
     );
     expect(() =>
-      saveAttemptProgress(attempt.id, { elapsedSeconds: 181 }, handle.db),
+      saveAttemptProgress(
+        userId,
+        attempt.id,
+        { elapsedSeconds: 181 },
+        handle.db,
+      ),
     ).toThrow(AttemptConflictError);
   });
 
   it("discards an in-progress attempt and cascades to its answers", () => {
     const { attempt } = createOrResumeAttempt(
+      userId,
       { mode: "practice", questionIds: ["q-1", "q-2"] },
       handle.db,
     );
     saveAttemptProgress(
+      userId,
       attempt.id,
       {
         answers: [
@@ -287,9 +318,9 @@ describe("local study database", () => {
       handle.db,
     );
 
-    discardAttempt(attempt.id, handle.db);
+    discardAttempt(userId, attempt.id, handle.db);
 
-    expect(() => getAttempt(attempt.id, handle.db)).toThrow(
+    expect(() => getAttempt(userId, attempt.id, handle.db)).toThrow(
       AttemptNotFoundError,
     );
     const answerCount = handle.sqlite
@@ -300,10 +331,12 @@ describe("local study database", () => {
 
   it("does not discard a submitted attempt", () => {
     const { attempt } = createOrResumeAttempt(
+      userId,
       { mode: "mock", questionIds: ["q-1"] },
       handle.db,
     );
     finalizeAttempt(
+      userId,
       attempt.id,
       {
         results: [
@@ -319,26 +352,104 @@ describe("local study database", () => {
       handle.db,
     );
 
-    expect(() => discardAttempt(attempt.id, handle.db)).toThrow(
+    expect(() => discardAttempt(userId, attempt.id, handle.db)).toThrow(
       AttemptConflictError,
     );
-    expect(getAttempt(attempt.id, handle.db)).toEqual(
+    expect(getAttempt(userId, attempt.id, handle.db)).toEqual(
       expect.objectContaining({ id: attempt.id, status: "submitted" }),
     );
   });
 
   it("reports a missing attempt when discarding", () => {
-    expect(() => discardAttempt("missing-attempt", handle.db)).toThrow(
+    expect(() => discardAttempt(userId, "missing-attempt", handle.db)).toThrow(
+      AttemptNotFoundError,
+    );
+  });
+
+  it("isolates attempt CRUD and statistics by user", () => {
+    const otherUserId = createUser(
+      { username: "다른 학습자", passwordHash: "other-password-hash" },
+      handle.db,
+    ).id;
+    const own = createOrResumeAttempt(
+      userId,
+      { mode: "mock", questionIds: ["q-1"] },
+      handle.db,
+    ).attempt;
+    const other = createOrResumeAttempt(
+      otherUserId,
+      { mode: "mock", questionIds: ["q-1"] },
+      handle.db,
+    ).attempt;
+
+    expect(other.id).not.toBe(own.id);
+    expect(() => getAttempt(otherUserId, own.id, handle.db)).toThrow(
+      AttemptNotFoundError,
+    );
+    expect(() =>
+      saveAttemptProgress(
+        otherUserId,
+        own.id,
+        { elapsedSeconds: 10 },
+        handle.db,
+      ),
+    ).toThrow(AttemptNotFoundError);
+    expect(() => discardAttempt(otherUserId, own.id, handle.db)).toThrow(
+      AttemptNotFoundError,
+    );
+    expect(listAttempts(userId, undefined, handle.db).map(({ id }) => id)).toEqual([
+      own.id,
+    ]);
+    expect(
+      listAttempts(otherUserId, undefined, handle.db).map(({ id }) => id),
+    ).toEqual([other.id]);
+
+    finalizeAttempt(
+      userId,
+      own.id,
+      {
+        results: [
+          {
+            questionId: "q-1",
+            selectedChoice: 1,
+            correctChoice: 1,
+            isCorrect: true,
+            explanation: "해설",
+          },
+        ],
+      },
+      handle.db,
+    );
+
+    expect(getStudyStats(userId, handle.db)).toEqual(
+      expect.objectContaining({
+        submittedAttempts: 1,
+        gradedAnswers: 1,
+        correctAnswers: 1,
+      }),
+    );
+    expect(getStudyStats(otherUserId, handle.db)).toEqual(
+      expect.objectContaining({
+        submittedAttempts: 0,
+        gradedAnswers: 0,
+        correctAnswers: 0,
+      }),
+    );
+
+    discardAttempt(otherUserId, other.id, handle.db);
+    expect(() => getAttempt(otherUserId, other.id, handle.db)).toThrow(
       AttemptNotFoundError,
     );
   });
 
   it("aggregates scores and weak questions from graded answers", () => {
     const { attempt } = createOrResumeAttempt(
+      userId,
       { mode: "mock", questionIds: ["q-1", "q-2"] },
       handle.db,
     );
     finalizeAttempt(
+      userId,
       attempt.id,
       {
         results: [
@@ -361,7 +472,7 @@ describe("local study database", () => {
       handle.db,
     );
 
-    const stats = getStudyStats(handle.db);
+    const stats = getStudyStats(userId, handle.db);
     expect(stats.submittedAttempts).toBe(1);
     expect(stats.mockAttempts).toBe(1);
     expect(stats.gradedAnswers).toBe(2);

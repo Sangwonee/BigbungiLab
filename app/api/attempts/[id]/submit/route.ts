@@ -13,6 +13,7 @@ import {
   getAttempt,
 } from "@/lib/db";
 import { gradeAnswers } from "@/lib/questions";
+import { requireApiUser } from "@/lib/auth/session";
 
 export const runtime = "nodejs";
 
@@ -27,9 +28,10 @@ type SubmitRouteContext = {
 
 export async function POST(request: Request, context: SubmitRouteContext) {
   try {
+    const user = await requireApiUser();
     const { id } = await context.params;
     const input = submitAttemptSchema.parse(await readOptionalJson(request));
-    const current = getAttempt(id);
+    const current = getAttempt(user.id, id);
 
     if (current.status === "submitted") {
       throw new AttemptConflictError("This attempt has already been submitted.");
@@ -89,7 +91,7 @@ export async function POST(request: Request, context: SubmitRouteContext) {
       );
     }
 
-    const attempt = finalizeAttempt(id, {
+    const attempt = finalizeAttempt(user.id, id, {
       results: grading.results,
       elapsedSeconds: input.elapsedSeconds,
     });

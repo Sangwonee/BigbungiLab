@@ -5,6 +5,7 @@ import {
   AttemptNotFoundError,
   AttemptValidationError,
 } from "@/lib/db";
+import { AuthenticationRequiredError } from "@/lib/auth/session";
 
 export const answerInputSchema = z.object({
   questionId: z.string().trim().min(1).max(120),
@@ -35,6 +36,13 @@ export const answersSchema = z
   .superRefine(uniqueQuestionIds);
 
 export function errorResponse(error: unknown) {
+  if (error instanceof AuthenticationRequiredError) {
+    return Response.json(
+      { error: error.message },
+      { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   if (error instanceof ZodError) {
     return Response.json(
       {

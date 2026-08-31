@@ -160,12 +160,16 @@ function assertQuestionIdsBelong(attempt: AttemptRow, answers: AnswerInput[]) {
   }
 }
 
-export function getAttempt(attemptId: string, database?: StudyDatabase) {
+export function getAttempt(
+  userId: string,
+  attemptId: string,
+  database?: StudyDatabase,
+) {
   const db = databaseOrDefault(database);
   const attempt = db
     .select()
     .from(attempts)
-    .where(eq(attempts.id, attemptId))
+    .where(and(eq(attempts.id, attemptId), eq(attempts.userId, userId)))
     .get();
 
   if (!attempt) {
@@ -191,6 +195,7 @@ export function getAttempt(attemptId: string, database?: StudyDatabase) {
 }
 
 export function createOrResumeAttempt(
+  userId: string,
   input: {
     mode: AttemptMode;
     questionIds: string[];
@@ -205,6 +210,7 @@ export function createOrResumeAttempt(
     .from(attempts)
     .where(
       and(
+        eq(attempts.userId, userId),
         eq(attempts.mode, input.mode),
         eq(attempts.status, "in_progress"),
       ),
@@ -217,7 +223,7 @@ export function createOrResumeAttempt(
 
   if (input.resumeExisting !== false && matchingAttempts[0]) {
     return {
-      attempt: getAttempt(matchingAttempts[0].id, db),
+      attempt: getAttempt(userId, matchingAttempts[0].id, db),
       resumed: true,
     };
   }
@@ -226,6 +232,7 @@ export function createOrResumeAttempt(
     db.delete(attempts)
       .where(
         and(
+          eq(attempts.userId, userId),
           inArray(
             attempts.id,
             matchingAttempts.map((attempt) => attempt.id),
@@ -241,6 +248,7 @@ export function createOrResumeAttempt(
   db.insert(attempts)
     .values({
       id,
+      userId,
       mode: input.mode,
       status: "in_progress",
       questionIds: input.questionIds,
@@ -255,10 +263,11 @@ export function createOrResumeAttempt(
     })
     .run();
 
-  return { attempt: getAttempt(id, db), resumed: false };
+  return { attempt: getAttempt(userId, id, db), resumed: false };
 }
 
 export function discardAttempt(
+  userId: string,
   attemptId: string,
   database?: StudyDatabase,
 ) {
@@ -270,6 +279,7 @@ export function discardAttempt(
       .where(
         and(
           eq(attempts.id, attemptId),
+          eq(attempts.userId, userId),
           eq(attempts.status, "in_progress"),
         ),
       )
@@ -282,7 +292,7 @@ export function discardAttempt(
     const existing = tx
       .select({ status: attempts.status })
       .from(attempts)
-      .where(eq(attempts.id, attemptId))
+      .where(and(eq(attempts.id, attemptId), eq(attempts.userId, userId)))
       .get();
 
     if (!existing) {
@@ -296,6 +306,7 @@ export function discardAttempt(
 }
 
 export function listAttempts(
+  userId: string,
   filters?: {
     mode?: AttemptMode;
     status?: AttemptStatus;
@@ -305,6 +316,7 @@ export function listAttempts(
 ): AttemptSummaryDto[] {
   const db = databaseOrDefault(database);
   const conditions = [
+    eq(attempts.userId, userId),
     filters?.mode ? eq(attempts.mode, filters.mode) : undefined,
     filters?.status ? eq(attempts.status, filters.status) : undefined,
   ].filter((condition) => condition !== undefined);
@@ -356,6 +368,7 @@ export function listAttempts(
 }
 
 export function saveAttemptProgress(
+  userId: string,
   attemptId: string,
   update: {
     currentQuestionIndex?: number;
@@ -371,7 +384,7 @@ export function saveAttemptProgress(
     const attempt = tx
       .select()
       .from(attempts)
-      .where(eq(attempts.id, attemptId))
+      .where(and(eq(attempts.id, attemptId), eq(attempts.userId, userId)))
       .get();
 
     if (!attempt) {
@@ -435,14 +448,15 @@ export function saveAttemptProgress(
         elapsedSeconds: update.elapsedSeconds ?? attempt.elapsedSeconds,
         updatedAt: now,
       })
-      .where(eq(attempts.id, attemptId))
+      .where(and(eq(attempts.id, attemptId), eq(attempts.userId, userId)))
       .run();
   });
 
-  return getAttempt(attemptId, db);
+  return getAttempt(userId, attemptId, db);
 }
 
 export function finalizeAttempt(
+  userId: string,
   attemptId: string,
   input: {
     results: GradedAnswerInput[];
@@ -457,7 +471,7 @@ export function finalizeAttempt(
     const attempt = tx
       .select()
       .from(attempts)
-      .where(eq(attempts.id, attemptId))
+      .where(and(eq(attempts.id, attemptId), eq(attempts.userId, userId)))
       .get();
 
     if (!attempt) {
@@ -517,11 +531,11 @@ export function finalizeAttempt(
         submittedAt: now,
         updatedAt: now,
       })
-      .where(eq(attempts.id, attemptId))
+      .where(and(eq(attempts.id, attemptId), eq(attempts.userId, userId)))
       .run();
   });
 
-  return getAttempt(attemptId, db);
+  return getAttempt(userId, attemptId, db);
 }
 
 export type StudyStatsDto = {
@@ -551,14 +565,30 @@ function percentage(correct: number, total: number) {
   return total === 0 ? 0 : Math.round((correct / total) * 1000) / 10;
 }
 
-export function getStudyStats(database?: StudyDatabase): StudyStatsDto {
+export function getStudyStats(
+  userId: string,
+  database?: StudyDatabase,
+): StudyStatsDto {
   const db = databaseOrDefault(database);
   const allAttempts = db
     .select()
     .from(attempts)
+    .where(eq(attempts.userId, userId))
     .orderBy(desc(attempts.updatedAt))
     .all();
-  const allAnswers = db.select().from(attemptAnswers).all();
+  const allAnswers =
+    allAttempts.length === 0
+      ? []
+      : db
+          .select()
+          .from(attemptAnswers)
+          .where(
+            inArray(
+              attemptAnswers.attemptId,
+              allAttempts.map((attempt) => attempt.id),
+            ),
+          )
+          .all();
   const submitted = allAttempts.filter(
     (attempt) => attempt.status === "submitted",
   );
@@ -600,7 +630,7 @@ export function getStudyStats(database?: StudyDatabase): StudyStatsDto {
     perQuestion.set(answer.questionId, current);
   }
 
-  const recentAttempts = listAttempts({ limit: 10 }, db);
+  const recentAttempts = listAttempts(userId, { limit: 10 }, db);
 
   return {
     submittedAttempts: submitted.length,

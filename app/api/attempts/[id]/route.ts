@@ -12,6 +12,7 @@ import {
   saveAttemptProgress,
 } from "@/lib/db";
 import { gradeAnswers } from "@/lib/questions";
+import { requireApiUser } from "@/lib/auth/session";
 
 export const runtime = "nodejs";
 
@@ -35,8 +36,9 @@ type AttemptRouteContext = {
 
 export async function GET(_request: Request, context: AttemptRouteContext) {
   try {
+    const user = await requireApiUser();
     const { id } = await context.params;
-    return noStoreJson({ attempt: getAttempt(id) });
+    return noStoreJson({ attempt: getAttempt(user.id, id) });
   } catch (error) {
     return errorResponse(error);
   }
@@ -44,9 +46,10 @@ export async function GET(_request: Request, context: AttemptRouteContext) {
 
 export async function PATCH(request: Request, context: AttemptRouteContext) {
   try {
+    const user = await requireApiUser();
     const { id } = await context.params;
     const input = updateAttemptSchema.parse(await request.json());
-    const current = getAttempt(id);
+    const current = getAttempt(user.id, id);
     let answers = input.answers;
     let grading: ReturnType<typeof gradeAnswers> | undefined;
 
@@ -78,7 +81,7 @@ export async function PATCH(request: Request, context: AttemptRouteContext) {
       answers = grading.results;
     }
 
-    const attempt = saveAttemptProgress(id, {
+    const attempt = saveAttemptProgress(user.id, id, {
       currentQuestionIndex: input.currentQuestionIndex,
       elapsedSeconds: input.elapsedSeconds,
       answers,
@@ -92,8 +95,9 @@ export async function PATCH(request: Request, context: AttemptRouteContext) {
 
 export async function DELETE(_request: Request, context: AttemptRouteContext) {
   try {
+    const user = await requireApiUser();
     const { id } = await context.params;
-    discardAttempt(id);
+    discardAttempt(user.id, id);
 
     return new Response(null, {
       status: 204,

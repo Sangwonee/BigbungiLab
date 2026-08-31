@@ -9,6 +9,7 @@ import {
   Trophy,
 } from "lucide-react";
 
+import { AccountNav } from "@/components/account-nav";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +19,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { requirePageUser } from "@/lib/auth/session";
 import { getStudyStats } from "@/lib/db";
 import { getQuestionBankSummary } from "@/lib/questions";
 
@@ -44,8 +46,9 @@ const modes = [
   },
 ];
 
-export default function Home() {
-  const stats = getStudyStats();
+export default async function Home() {
+  const user = await requirePageUser();
+  const stats = getStudyStats(user.id);
   const questionBank = getQuestionBankSummary();
 
   return (
@@ -61,6 +64,7 @@ export default function Home() {
               <p className="text-xs text-muted-foreground">빅데이터분석기사 필기 대비</p>
             </div>
           </div>
+          <AccountNav username={user.username} />
         </div>
       </header>
 

@@ -24,10 +24,30 @@ export {
   type StudyStatsDto,
 } from "./attempts";
 export {
+  createSession,
+  deleteExpiredSessions,
+  findUserBySessionTokenHash,
+  revokeSession,
+  type SessionDto,
+  type SessionUserDto,
+} from "./sessions";
+export {
+  UserConflictError,
+  createUser,
+  findUserByUsername,
+  hasUsers,
+  normalizeUsernameKey,
+  type UserDto,
+} from "./users";
+export {
   ATTEMPT_MODES,
   ATTEMPT_STATUSES,
   attemptAnswers,
   attempts,
+  sessions,
+  users,
   type AttemptMode,
   type AttemptStatus,
+  type SessionRow,
+  type UserRow,
 } from "./schema";

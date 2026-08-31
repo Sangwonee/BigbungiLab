@@ -30,6 +30,10 @@ export type PublicQuestion = {
   assets: QuestionAsset[];
 };
 
+export type ReviewQuestion = PublicQuestion & {
+  solutionAsset: QuestionAsset;
+};
+
 export type AnswerResponse = {
   questionId: string;
   selectedChoice: number;

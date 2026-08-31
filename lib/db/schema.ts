@@ -14,10 +14,38 @@ export const ATTEMPT_STATUSES = ["in_progress", "submitted"] as const;
 export type AttemptMode = (typeof ATTEMPT_MODES)[number];
 export type AttemptStatus = (typeof ATTEMPT_STATUSES)[number];
 
+export const users = sqliteTable("users", {
+  id: text("id").primaryKey(),
+  username: text("username").notNull(),
+  usernameKey: text("username_key").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const sessions = sqliteTable(
+  "sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    index("sessions_user_id_idx").on(table.userId),
+    index("sessions_expires_at_idx").on(table.expiresAt),
+  ],
+);
+
 export const attempts = sqliteTable(
   "attempts",
   {
     id: text("id").primaryKey(),
+    userId: text("user_id").references(() => users.id, {
+      onDelete: "cascade",
+    }),
     mode: text("mode", { enum: ATTEMPT_MODES }).notNull(),
     status: text("status", { enum: ATTEMPT_STATUSES })
       .notNull()
@@ -37,7 +65,8 @@ export const attempts = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [
-    index("attempts_status_mode_updated_idx").on(
+    index("attempts_user_status_mode_updated_idx").on(
+      table.userId,
       table.status,
       table.mode,
       table.updatedAt,
@@ -105,3 +134,7 @@ export type AttemptRow = typeof attempts.$inferSelect;
 export type NewAttemptRow = typeof attempts.$inferInsert;
 export type AttemptAnswerRow = typeof attemptAnswers.$inferSelect;
 export type NewAttemptAnswerRow = typeof attemptAnswers.$inferInsert;
+export type UserRow = typeof users.$inferSelect;
+export type NewUserRow = typeof users.$inferInsert;
+export type SessionRow = typeof sessions.$inferSelect;
+export type NewSessionRow = typeof sessions.$inferInsert;

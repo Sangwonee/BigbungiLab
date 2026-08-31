@@ -117,7 +117,12 @@ async function discardAttemptRequest(attemptId: string) {
     method: "DELETE",
   });
 
-  if (response.ok || response.status === 404 || response.status === 409) {
+  if (
+    response.ok ||
+    response.status === 401 ||
+    response.status === 404 ||
+    response.status === 409
+  ) {
     return;
   }
 

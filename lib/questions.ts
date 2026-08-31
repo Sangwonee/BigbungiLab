@@ -12,6 +12,7 @@ import type {
   GradeResponse,
   PublicQuestion,
   QuestionCollection,
+  ReviewQuestion,
 } from "@/lib/question-types";
 
 const assetSchema = z.object({
@@ -180,6 +181,29 @@ export function getPublicMockQuestions(
 
 export function getQuestionIds(): string[] {
   return [...ids];
+}
+
+export function getReviewQuestions(questionIds: string[]): ReviewQuestion[] {
+  return questionIds.flatMap((questionId) => {
+    const question = questionById.get(questionId);
+
+    if (!question) {
+      return [];
+    }
+
+    const collection = collectionById.get(question.collectionId);
+
+    if (!collection) {
+      return [];
+    }
+
+    return [
+      {
+        ...toPublicQuestion(question, collection),
+        solutionAsset: { ...question.solutionAsset },
+      },
+    ];
+  });
 }
 
 export function getQuestionBankSummary() {
