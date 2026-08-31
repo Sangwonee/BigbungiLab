@@ -209,7 +209,7 @@ export function ExamSession({
         setErrorMessage(
           error instanceof Error
             ? error.message
-            : "로컬 학습 기록을 준비하지 못했습니다.",
+            : "학습 기록을 준비하지 못했습니다.",
         );
       }
     },
@@ -239,7 +239,7 @@ export function ExamSession({
         setErrorMessage(
           error instanceof Error
             ? error.message
-            : "로컬 학습 기록을 준비하지 못했습니다.",
+            : "학습 기록을 준비하지 못했습니다.",
         );
       });
 
@@ -442,9 +442,9 @@ export function ExamSession({
     ? "답을 고르면 바로 정답과 해설을 확인합니다."
     : "모든 문제를 푼 뒤 제출하면 한 번에 채점합니다.";
   const saveLabel = {
-    preparing: "저장소 준비 중",
-    saving: "자동 저장 중",
-    saved: "내 컴퓨터에 저장됨",
+    preparing: "준비 중",
+    saving: "저장 중",
+    saved: "저장 완료",
     error: "저장 확인 필요",
   }[saveStatus];
 

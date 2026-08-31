@@ -4,9 +4,7 @@ import {
   BookOpenCheck,
   CheckCircle2,
   Clock3,
-  Database,
   GraduationCap,
-  HardDrive,
   Layers3,
   Trophy,
 } from "lucide-react";
@@ -60,12 +58,9 @@ export default function Home() {
             </div>
             <div>
               <p className="font-bold tracking-[-0.01em]">빅분기 학습실</p>
-              <p className="text-xs text-muted-foreground">나만의 로컬 CBT</p>
+              <p className="text-xs text-muted-foreground">빅데이터분석기사 필기 대비</p>
             </div>
           </div>
-          <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
-            <HardDrive aria-hidden="true" /> 로컬 전용
-          </Badge>
         </div>
       </header>
 
@@ -80,7 +75,7 @@ export default function Home() {
             공부할까요?
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-7 text-slate-600 sm:text-lg">
-            문제는 한 화면에 하나씩 보여주고, 학습 기록은 내 컴퓨터에만 안전하게 저장합니다.
+            기출·과목별 문제를 한 문제씩 풀거나, 80문항 실전 모의고사로 시험을 준비해 보세요.
           </p>
         </section>
 
@@ -121,7 +116,7 @@ export default function Home() {
           })}
         </section>
 
-        <section className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="학습 현황">
+        <section className="mt-6 grid gap-3 sm:grid-cols-3" aria-label="학습 현황">
           <div className="flex items-center gap-3 rounded-2xl border border-white/80 bg-white/65 px-4 py-4 shadow-sm backdrop-blur">
             <Layers3 className="size-5 text-primary" aria-hidden="true" />
             <div>
@@ -129,13 +124,6 @@ export default function Home() {
                 {questionBank.questions.toLocaleString("ko-KR")}문항
               </p>
               <p className="text-xs text-muted-foreground">전체 문제은행</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3 rounded-2xl border border-white/80 bg-white/65 px-4 py-4 shadow-sm backdrop-blur">
-            <Database className="size-5 text-primary" aria-hidden="true" />
-            <div>
-              <p className="text-lg font-extrabold text-slate-950">SQLite</p>
-              <p className="text-xs text-muted-foreground">진행·점수 자동 저장</p>
             </div>
           </div>
           <div className="flex items-center gap-3 rounded-2xl border border-white/80 bg-white/65 px-4 py-4 shadow-sm backdrop-blur">
