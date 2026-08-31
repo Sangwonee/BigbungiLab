@@ -39,7 +39,7 @@ const modes = [
     eyebrow: "실전 모드",
     title: "끝까지 풀고 한 번에 채점",
     description: "시험 중에는 정답을 숨기고, 제출한 뒤 점수와 오답을 확인합니다.",
-    detail: "제12회 80문항 · 일괄 채점",
+    detail: "제2~12회 선택 · 회차별 80문항",
     tone: "bg-indigo-50 text-indigo-700",
   },
 ];

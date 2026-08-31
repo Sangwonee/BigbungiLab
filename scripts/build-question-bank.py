@@ -490,6 +490,7 @@ def main() -> None:
             collection_id = f"past-round-{round_number:02d}"
             count = len(round_data["items"])
             exact_exam = round_number in (11, 12) and count == 80
+            mock_eligible = count >= 80
             collections.append(
                 {
                     "id": collection_id,
@@ -499,7 +500,7 @@ def main() -> None:
                     "questionCount": count,
                     "round": round_number,
                     "subject": None,
-                    "mockEligible": exact_exam,
+                    "mockEligible": mock_eligible,
                 }
             )
             problem_path = Path(round_data["source"]["problemPdf"])

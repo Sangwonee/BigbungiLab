@@ -62,6 +62,32 @@ for (const collection of bank.collections) {
   );
 }
 
+const pastCollections = bank.collections.filter(
+  (collection) => collection.kind === "past",
+);
+assert.equal(pastCollections.length, 11, "기출 회차는 제2~12회 11개여야 합니다.");
+for (const collection of pastCollections) {
+  assert.ok(
+    collection.questionCount >= 80,
+    `실전 모의고사 문항 부족: ${collection.id}`,
+  );
+  assert.equal(
+    collection.mockEligible,
+    true,
+    `실전 모의고사 대상 누락: ${collection.id}`,
+  );
+}
+
+for (const collection of bank.collections.filter(
+  (collection) => collection.kind === "course",
+)) {
+  assert.equal(
+    collection.mockEligible,
+    false,
+    `과목별 문제은행은 실전 회차가 아닙니다: ${collection.id}`,
+  );
+}
+
 assert.equal(report.validation.uniqueIds, true);
 assert.equal(report.validation.allQuestionsHaveFourChoices, true);
 assert.equal(report.validation.allAnswersInRange1To4, true);

@@ -437,6 +437,14 @@ export function ExamSession({
   }
 
   const isPractice = mode === "practice";
+  const collectionId = questions[0]?.collectionId;
+  const modeSwitchHref = isPractice
+    ? questions[0]?.kind === "past" && collectionId
+      ? `/mock/${collectionId}`
+      : "/mock"
+    : collectionId
+      ? `/practice/${collectionId}`
+      : "/practice";
   const pageTitle = isPractice ? title : `${title} 실전 모의고사`;
   const pageSubtitle = isPractice
     ? "답을 고르면 바로 정답과 해설을 확인합니다."
@@ -545,7 +553,7 @@ export function ExamSession({
                   </Badge>
                   <span className="text-xs font-semibold text-muted-foreground">
                     {currentQuestion.round
-                      ? `제${currentQuestion.round}회 · ${currentQuestion.ordinal}번`
+                      ? `제${currentQuestion.round}회 · ${isPractice ? currentQuestion.ordinal : currentIndex + 1}번`
                       : `${currentQuestion.subject}과목 · ${currentQuestion.ordinal}번`}
                   </span>
                 </div>
@@ -842,7 +850,7 @@ export function ExamSession({
                 <Home className="size-3.5" aria-hidden="true" /> 홈
               </Link>
               <Link
-                href={isPractice ? "/mock" : "/practice"}
+                href={modeSwitchHref}
                 className="inline-flex items-center gap-1.5 hover:text-primary"
               >
                 {isPractice ? "실전 모드로" : "학습 모드로"} <ArrowRight className="size-3.5" aria-hidden="true" />

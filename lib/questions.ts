@@ -2,7 +2,11 @@ import "server-only";
 
 import { z } from "zod";
 
-import questionData from "@/content/question-bank.json";
+import questionData from "../content/question-bank.json";
+import {
+  MOCK_EXAM_QUESTION_COUNT,
+  selectMockExamQuestions,
+} from "./mock-exam";
 import type {
   AnswerResponse,
   GradeResponse,
@@ -91,6 +95,25 @@ const questionById = new Map(
   parsedQuestionBank.questions.map((question) => [question.id, question]),
 );
 
+function toPublicQuestion(
+  question: (typeof parsedQuestionBank.questions)[number],
+  collection: QuestionCollection,
+): PublicQuestion {
+  return {
+    id: question.id,
+    collectionId: question.collectionId,
+    collectionTitle: collection.title,
+    kind: question.kind,
+    round: question.round,
+    subject: question.subject,
+    subjectName: question.subjectName,
+    ordinal: question.ordinal,
+    stem: question.stem,
+    choices: [...question.choices],
+    assets: question.assets.map((asset) => ({ ...asset })),
+  };
+}
+
 export const questionSetVersion = parsedQuestionBank.version;
 
 export function getQuestionCollections(
@@ -117,19 +140,42 @@ export function getPublicQuestions(collectionId: string): PublicQuestion[] {
 
   return parsedQuestionBank.questions
     .filter((question) => question.collectionId === collectionId)
-    .map((question) => ({
-      id: question.id,
-      collectionId: question.collectionId,
-      collectionTitle: collection.title,
-      kind: question.kind,
-      round: question.round,
-      subject: question.subject,
-      subjectName: question.subjectName,
-      ordinal: question.ordinal,
-      stem: question.stem,
-      choices: [...question.choices],
-      assets: question.assets.map((asset) => ({ ...asset })),
+    .map((question) => toPublicQuestion(question, collection));
+}
+
+export function getMockCollections(): QuestionCollection[] {
+  return parsedQuestionBank.collections
+    .filter(
+      (collection) =>
+        collection.kind === "past" &&
+        collection.questionCount >= MOCK_EXAM_QUESTION_COUNT,
+    )
+    .sort((left, right) => (left.round ?? 0) - (right.round ?? 0))
+    .map((collection) => ({
+      ...collection,
+      questionCount: MOCK_EXAM_QUESTION_COUNT,
+      mockEligible: true,
     }));
+}
+
+export function getPublicMockQuestions(
+  collectionId: string,
+): PublicQuestion[] {
+  const collection = collectionById.get(collectionId);
+
+  if (
+    !collection ||
+    collection.kind !== "past" ||
+    collection.questionCount < MOCK_EXAM_QUESTION_COUNT
+  ) {
+    return [];
+  }
+
+  return selectMockExamQuestions(
+    parsedQuestionBank.questions.filter(
+      (question) => question.collectionId === collectionId,
+    ),
+  ).map((question) => toPublicQuestion(question, collection));
 }
 
 export function getQuestionIds(): string[] {
