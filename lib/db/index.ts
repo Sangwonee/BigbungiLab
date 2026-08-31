@@ -10,6 +10,7 @@ export {
   AttemptNotFoundError,
   AttemptValidationError,
   createOrResumeAttempt,
+  discardAttempt,
   finalizeAttempt,
   getAttempt,
   getStudyStats,

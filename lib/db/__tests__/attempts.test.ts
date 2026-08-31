@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   AttemptConflictError,
+  AttemptNotFoundError,
   createOrResumeAttempt,
+  discardAttempt,
   finalizeAttempt,
   getAttempt,
   getStudyStats,
@@ -112,6 +114,86 @@ describe("local study database", () => {
     expect(differentOrder.resumed).toBe(false);
   });
 
+  it("starts over by discarding matching in-progress attempts when resume is disabled", () => {
+    const first = createOrResumeAttempt(
+      { mode: "mock", questionIds: ["q-1", "q-2"] },
+      handle.db,
+    );
+    saveAttemptProgress(
+      first.attempt.id,
+      {
+        currentQuestionIndex: 1,
+        answers: [{ questionId: "q-1", selectedChoice: 2 }],
+      },
+      handle.db,
+    );
+    const differentSet = createOrResumeAttempt(
+      { mode: "mock", questionIds: ["q-2", "q-1"] },
+      handle.db,
+    );
+
+    const restarted = createOrResumeAttempt(
+      {
+        mode: "mock",
+        questionIds: ["q-1", "q-2"],
+        resumeExisting: false,
+      },
+      handle.db,
+    );
+
+    expect(restarted.resumed).toBe(false);
+    expect(restarted.attempt.id).not.toBe(first.attempt.id);
+    expect(restarted.attempt).toEqual(
+      expect.objectContaining({
+        currentQuestionIndex: 0,
+        elapsedSeconds: 0,
+        answers: [],
+      }),
+    );
+    expect(() => getAttempt(first.attempt.id, handle.db)).toThrow(
+      AttemptNotFoundError,
+    );
+    expect(getAttempt(differentSet.attempt.id, handle.db).id).toBe(
+      differentSet.attempt.id,
+    );
+  });
+
+  it("keeps matching submitted attempts when starting over", () => {
+    const completed = createOrResumeAttempt(
+      { mode: "mock", questionIds: ["q-1"] },
+      handle.db,
+    );
+    finalizeAttempt(
+      completed.attempt.id,
+      {
+        results: [
+          {
+            questionId: "q-1",
+            selectedChoice: 1,
+            correctChoice: 1,
+            isCorrect: true,
+            explanation: "해설",
+          },
+        ],
+      },
+      handle.db,
+    );
+
+    const restarted = createOrResumeAttempt(
+      {
+        mode: "mock",
+        questionIds: ["q-1"],
+        resumeExisting: false,
+      },
+      handle.db,
+    );
+
+    expect(restarted.attempt.id).not.toBe(completed.attempt.id);
+    expect(getAttempt(completed.attempt.id, handle.db).status).toBe(
+      "submitted",
+    );
+  });
+
   it("keeps mock answers ungraded until an atomic final submission", () => {
     const { attempt } = createOrResumeAttempt(
       { mode: "mock", questionIds: ["q-1", "q-2"] },
@@ -182,6 +264,73 @@ describe("local study database", () => {
     expect(() =>
       saveAttemptProgress(attempt.id, { elapsedSeconds: 181 }, handle.db),
     ).toThrow(AttemptConflictError);
+  });
+
+  it("discards an in-progress attempt and cascades to its answers", () => {
+    const { attempt } = createOrResumeAttempt(
+      { mode: "practice", questionIds: ["q-1", "q-2"] },
+      handle.db,
+    );
+    saveAttemptProgress(
+      attempt.id,
+      {
+        answers: [
+          {
+            questionId: "q-1",
+            selectedChoice: 2,
+            correctChoice: 2,
+            isCorrect: true,
+            explanation: "해설",
+          },
+        ],
+      },
+      handle.db,
+    );
+
+    discardAttempt(attempt.id, handle.db);
+
+    expect(() => getAttempt(attempt.id, handle.db)).toThrow(
+      AttemptNotFoundError,
+    );
+    const answerCount = handle.sqlite
+      .prepare("SELECT COUNT(*) AS count FROM attempt_answers WHERE attempt_id = ?")
+      .get(attempt.id) as { count: number };
+    expect(answerCount.count).toBe(0);
+  });
+
+  it("does not discard a submitted attempt", () => {
+    const { attempt } = createOrResumeAttempt(
+      { mode: "mock", questionIds: ["q-1"] },
+      handle.db,
+    );
+    finalizeAttempt(
+      attempt.id,
+      {
+        results: [
+          {
+            questionId: "q-1",
+            selectedChoice: 1,
+            correctChoice: 1,
+            isCorrect: true,
+            explanation: "해설",
+          },
+        ],
+      },
+      handle.db,
+    );
+
+    expect(() => discardAttempt(attempt.id, handle.db)).toThrow(
+      AttemptConflictError,
+    );
+    expect(getAttempt(attempt.id, handle.db)).toEqual(
+      expect.objectContaining({ id: attempt.id, status: "submitted" }),
+    );
+  });
+
+  it("reports a missing attempt when discarding", () => {
+    expect(() => discardAttempt("missing-attempt", handle.db)).toThrow(
+      AttemptNotFoundError,
+    );
   });
 
   it("aggregates scores and weak questions from graded answers", () => {

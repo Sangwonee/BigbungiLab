@@ -1,8 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -53,6 +53,10 @@ type ExamSessionProps = {
 type AnswerMap = Record<string, number>;
 type ResultMap = Record<string, QuestionResult>;
 type SaveStatus = "preparing" | "saving" | "saved" | "error";
+type PendingLeave = {
+  href: string;
+  historyBack?: boolean;
+};
 
 type StoredAnswer = {
   questionId: string;
@@ -75,6 +79,8 @@ type StoredAttempt = {
 };
 
 const choiceLabels = ["①", "②", "③", "④"];
+const leaveWarning =
+  "나가면 현재까지 푼 답안과 진행 위치가 삭제됩니다. 다시 들어오면 1번부터 시작합니다.";
 
 function formatElapsed(seconds: number) {
   const minutes = Math.floor(seconds / 60)
@@ -104,6 +110,24 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   }
 
   return payload;
+}
+
+async function discardAttemptRequest(attemptId: string) {
+  const response = await fetch(`/api/attempts/${attemptId}`, {
+    method: "DELETE",
+  });
+
+  if (response.ok || response.status === 404 || response.status === 409) {
+    return;
+  }
+
+  const payload = (await response.json().catch(() => null)) as {
+    error?: string;
+    message?: string;
+  } | null;
+  throw new Error(
+    payload?.error ?? payload?.message ?? "진행 기록을 정리하지 못했습니다.",
+  );
 }
 
 function resultMapFromAttempt(attempt: StoredAttempt): ResultMap {
@@ -146,13 +170,17 @@ export function ExamSession({
   title,
   backHref,
 }: ExamSessionProps) {
+  const router = useRouter();
   const questionIds = useMemo(
     () => questions.map((question) => question.id),
     [questions],
   );
+  const questionSetKey = useMemo(
+    () => `${mode}:${questionIds.join("|")}`,
+    [mode, questionIds],
+  );
   const [attemptId, setAttemptId] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("preparing");
-  const [resumedSession, setResumedSession] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<AnswerMap>({});
   const [results, setResults] = useState<ResultMap>({});
@@ -161,6 +189,14 @@ export function ExamSession({
   const [submitted, setSubmitted] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  const [isLeaving, setIsLeaving] = useState(false);
+  const leavingRef = useRef(false);
+  const initialAttemptRequestRef = useRef<{
+    key: string;
+    request: Promise<{ attempt: StoredAttempt }>;
+  } | null>(null);
 
   const currentQuestion = questions[currentIndex];
   const currentResult = results[currentQuestion.id];
@@ -191,17 +227,15 @@ export function ExamSession({
   }, []);
 
   const startAttempt = useCallback(
-    async (resumeExisting: boolean) => {
+    async () => {
       try {
         const payload = await requestJson<{
           attempt: StoredAttempt;
-          resumed: boolean;
         }>("/api/attempts", {
           method: "POST",
-          body: JSON.stringify({ mode, questionIds, resumeExisting }),
+          body: JSON.stringify({ mode, questionIds, resumeExisting: false }),
         });
         applyStoredAttempt(payload.attempt);
-        setResumedSession(payload.resumed && payload.attempt.answers.length > 0);
         setSaveStatus("saved");
       } catch (error) {
         setAttemptId(null);
@@ -218,18 +252,25 @@ export function ExamSession({
 
   useEffect(() => {
     let active = true;
+    const request =
+      initialAttemptRequestRef.current?.key === questionSetKey
+        ? initialAttemptRequestRef.current.request
+        : requestJson<{ attempt: StoredAttempt }>("/api/attempts", {
+            method: "POST",
+            body: JSON.stringify({ mode, questionIds, resumeExisting: false }),
+          });
+    initialAttemptRequestRef.current = { key: questionSetKey, request };
 
-    void requestJson<{ attempt: StoredAttempt; resumed: boolean }>(
-      "/api/attempts",
-      {
-        method: "POST",
-        body: JSON.stringify({ mode, questionIds, resumeExisting: true }),
-      },
-    )
+    void request
       .then((payload) => {
-        if (!active) return;
+        if (leavingRef.current) {
+          void discardAttemptRequest(payload.attempt.id);
+          return;
+        }
+        if (!active) {
+          return;
+        }
         applyStoredAttempt(payload.attempt);
-        setResumedSession(payload.resumed && payload.attempt.answers.length > 0);
         setSaveStatus("saved");
       })
       .catch((error: unknown) => {
@@ -246,7 +287,88 @@ export function ExamSession({
     return () => {
       active = false;
     };
-  }, [applyStoredAttempt, mode, questionIds]);
+  }, [applyStoredAttempt, mode, questionIds, questionSetKey]);
+
+  useEffect(() => {
+    if (submitted) return;
+
+    const discardInBackground = () => {
+      if (leavingRef.current) return;
+      leavingRef.current = true;
+      if (attemptId) {
+        void fetch(`/api/attempts/${attemptId}`, {
+          method: "DELETE",
+          keepalive: true,
+        });
+      }
+    };
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (leavingRef.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    const handlePageHide = () => {
+      discardInBackground();
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    window.addEventListener("pagehide", handlePageHide);
+
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      window.removeEventListener("pagehide", handlePageHide);
+    };
+  }, [attemptId, submitted]);
+
+  useEffect(() => {
+    const marker = "__bigdataExamLeaveGuard";
+    const markerValue = window.location.href;
+    const currentState = (window.history.state ?? {}) as Record<string, unknown>;
+
+    if (currentState[marker] !== markerValue) {
+      window.history.pushState(
+        { ...currentState, [marker]: markerValue },
+        "",
+        window.location.href,
+      );
+    }
+
+    const handlePopState = () => {
+      if (leavingRef.current) return;
+
+      if (submitted) {
+        leavingRef.current = true;
+        window.history.back();
+        return;
+      }
+
+      const restoredState = (window.history.state ?? {}) as Record<
+        string,
+        unknown
+      >;
+      window.history.pushState(
+        { ...restoredState, [marker]: markerValue },
+        "",
+        window.location.href,
+      );
+      setLeaveError(null);
+      setPendingLeave({ href: backHref, historyBack: true });
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [backHref, questionSetKey, submitted]);
+
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      leavingRef.current = true;
+      window.location.reload();
+    };
+
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
 
   useEffect(() => {
     if (mode !== "mock" || submitted) return;
@@ -420,10 +542,47 @@ export function ExamSession({
     }
   }
 
+  function requestLeave(href: string) {
+    if (submitted) {
+      router.replace(href);
+      return;
+    }
+
+    setLeaveError(null);
+    setPendingLeave({ href });
+  }
+
+  async function confirmLeave() {
+    if (!pendingLeave || isLeaving) return;
+
+    setIsLeaving(true);
+    setLeaveError(null);
+    leavingRef.current = true;
+
+    try {
+      if (attemptId) {
+        await discardAttemptRequest(attemptId);
+      }
+      setAttemptId(null);
+      if (pendingLeave.historyBack) {
+        window.history.go(-2);
+      } else {
+        router.replace(pendingLeave.href);
+      }
+    } catch (error) {
+      leavingRef.current = false;
+      setIsLeaving(false);
+      setLeaveError(
+        error instanceof Error
+          ? error.message
+          : "진행 기록을 정리하지 못했습니다.",
+      );
+    }
+  }
+
   function resetSession() {
     setAttemptId(null);
     setSaveStatus("preparing");
-    setResumedSession(false);
     setCurrentIndex(0);
     setAnswers({});
     setResults({});
@@ -433,7 +592,7 @@ export function ExamSession({
     setElapsedSeconds(0);
     setErrorMessage(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
-    void startAttempt(false);
+    void startAttempt();
   }
 
   const isPractice = mode === "practice";
@@ -451,9 +610,9 @@ export function ExamSession({
     : "모든 문제를 푼 뒤 제출하면 한 번에 채점합니다.";
   const saveLabel = {
     preparing: "준비 중",
-    saving: "저장 중",
-    saved: "저장 완료",
-    error: "저장 확인 필요",
+    saving: "답안 처리 중",
+    saved: "풀이 진행 중",
+    error: "처리 확인 필요",
   }[saveStatus];
 
   return (
@@ -461,10 +620,14 @@ export function ExamSession({
       <header className="sticky top-0 z-30 border-b border-white/80 bg-white/90 backdrop-blur-xl">
         <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <Button asChild variant="ghost" size="icon" aria-label="이전 화면으로 돌아가기">
-              <Link href={backHref}>
-                <ChevronLeft aria-hidden="true" />
-              </Link>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="이전 화면으로 돌아가기"
+              onClick={() => requestLeave(backHref)}
+            >
+              <ChevronLeft aria-hidden="true" />
             </Button>
             <div className="min-w-0">
               <p className="truncate text-sm font-extrabold text-slate-950 sm:text-base">
@@ -497,13 +660,6 @@ export function ExamSession({
       </header>
 
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        {resumedSession && !submitted && (
-          <div className="mb-5 flex items-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm font-semibold text-indigo-800">
-            <HardDrive className="size-4" aria-hidden="true" />
-            마지막으로 풀던 위치와 답안을 불러왔어요.
-          </div>
-        )}
-
         {submitted && (
           <section
             className="mb-6 overflow-hidden rounded-3xl bg-slate-950 p-6 text-white shadow-xl shadow-slate-950/15 sm:p-8"
@@ -702,7 +858,7 @@ export function ExamSession({
                       onClick={() => {
                         setSaveStatus("preparing");
                         setErrorMessage(null);
-                        void startAttempt(true);
+                        void startAttempt();
                       }}
                       className="border-rose-300 bg-white text-rose-700 hover:bg-rose-100 hover:text-rose-800"
                     >
@@ -846,19 +1002,62 @@ export function ExamSession({
             </Card>
 
             <div className="flex items-center justify-between gap-3 px-2 text-xs text-muted-foreground">
-              <Link href="/" className="inline-flex items-center gap-1.5 hover:text-primary">
+              <button
+                type="button"
+                onClick={() => requestLeave("/")}
+                className="inline-flex items-center gap-1.5 hover:text-primary"
+              >
                 <Home className="size-3.5" aria-hidden="true" /> 홈
-              </Link>
-              <Link
-                href={modeSwitchHref}
+              </button>
+              <button
+                type="button"
+                onClick={() => requestLeave(modeSwitchHref)}
                 className="inline-flex items-center gap-1.5 hover:text-primary"
               >
                 {isPractice ? "실전 모드로" : "학습 모드로"} <ArrowRight className="size-3.5" aria-hidden="true" />
-              </Link>
+              </button>
             </div>
           </aside>
         </div>
       </div>
+
+      <AlertDialog
+        open={pendingLeave !== null}
+        onOpenChange={(open) => {
+          if (!open && !isLeaving) {
+            setPendingLeave(null);
+            setLeaveError(null);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>문제 풀이를 종료할까요?</AlertDialogTitle>
+            <AlertDialogDescription>{leaveWarning}</AlertDialogDescription>
+            {leaveError && (
+              <p className="text-sm font-semibold text-rose-700" role="alert">
+                {leaveError}
+              </p>
+            )}
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isLeaving}>계속 풀기</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isLeaving}
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmLeave();
+              }}
+              className="bg-rose-600 text-white hover:bg-rose-700"
+            >
+              {isLeaving ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : null}
+              나가기
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }

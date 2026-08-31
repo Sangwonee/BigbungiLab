@@ -7,6 +7,7 @@ import {
 } from "../_shared";
 import {
   AttemptValidationError,
+  discardAttempt,
   getAttempt,
   saveAttemptProgress,
 } from "@/lib/db";
@@ -84,6 +85,20 @@ export async function PATCH(request: Request, context: AttemptRouteContext) {
     });
 
     return noStoreJson({ attempt, grading });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function DELETE(_request: Request, context: AttemptRouteContext) {
+  try {
+    const { id } = await context.params;
+    discardAttempt(id);
+
+    return new Response(null, {
+      status: 204,
+      headers: { "Cache-Control": "no-store" },
+    });
   } catch (error) {
     return errorResponse(error);
   }

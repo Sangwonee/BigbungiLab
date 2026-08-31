@@ -200,25 +200,40 @@ export function createOrResumeAttempt(
 ) {
   const db = databaseOrDefault(database);
 
-  if (input.resumeExisting !== false) {
-    const candidates = db
-      .select()
-      .from(attempts)
+  const candidates = db
+    .select()
+    .from(attempts)
+    .where(
+      and(
+        eq(attempts.mode, input.mode),
+        eq(attempts.status, "in_progress"),
+      ),
+    )
+    .orderBy(desc(attempts.updatedAt))
+    .all();
+  const matchingAttempts = candidates.filter((candidate) =>
+    sameQuestionSet(candidate.questionIds, input.questionIds),
+  );
+
+  if (input.resumeExisting !== false && matchingAttempts[0]) {
+    return {
+      attempt: getAttempt(matchingAttempts[0].id, db),
+      resumed: true,
+    };
+  }
+
+  if (input.resumeExisting === false && matchingAttempts.length > 0) {
+    db.delete(attempts)
       .where(
         and(
-          eq(attempts.mode, input.mode),
+          inArray(
+            attempts.id,
+            matchingAttempts.map((attempt) => attempt.id),
+          ),
           eq(attempts.status, "in_progress"),
         ),
       )
-      .orderBy(desc(attempts.updatedAt))
-      .all();
-    const existing = candidates.find((candidate) =>
-      sameQuestionSet(candidate.questionIds, input.questionIds),
-    );
-
-    if (existing) {
-      return { attempt: getAttempt(existing.id, db), resumed: true };
-    }
+      .run();
   }
 
   const now = new Date();
@@ -241,6 +256,43 @@ export function createOrResumeAttempt(
     .run();
 
   return { attempt: getAttempt(id, db), resumed: false };
+}
+
+export function discardAttempt(
+  attemptId: string,
+  database?: StudyDatabase,
+) {
+  const db = databaseOrDefault(database);
+
+  db.transaction((tx) => {
+    const deletion = tx
+      .delete(attempts)
+      .where(
+        and(
+          eq(attempts.id, attemptId),
+          eq(attempts.status, "in_progress"),
+        ),
+      )
+      .run();
+
+    if (deletion.changes === 1) {
+      return;
+    }
+
+    const existing = tx
+      .select({ status: attempts.status })
+      .from(attempts)
+      .where(eq(attempts.id, attemptId))
+      .get();
+
+    if (!existing) {
+      throw new AttemptNotFoundError(attemptId);
+    }
+
+    throw new AttemptConflictError(
+      "제출 완료된 학습 기록은 삭제할 수 없습니다.",
+    );
+  });
 }
 
 export function listAttempts(
